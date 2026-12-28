@@ -102,12 +102,21 @@ sudo ./install.sh
 
 After it finishes, the LCD should show your live CPU temperature.
 
-Useful variants:
+The script takes a **mode** as its first argument — `install` (default),
+`update`, or `uninstall` — plus a few options:
+
 ```sh
-sudo ./install.sh --protocol vevor   # Vevor protocol instead of CSM (default)
+sudo ./install.sh                 # install (default)
+sudo ./install.sh update          # update an existing install from current source
+sudo ./install.sh uninstall       # remove driver, udev rule and service
+
+sudo ./install.sh --protocol vevor   # use the Vevor protocol instead of CSM
 sudo ./install.sh --no-service       # deps + driver only, no systemd
-sudo ./install.sh --uninstall        # remove driver, udev rule and service
 ```
+
+`update` re-copies the driver, udev rule and service from the current source and
+restarts the service — and preserves the protocol you originally installed with
+unless you override it with `--protocol`.
 
 ---
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# install.sh — install the CSM heatsink LCD driver on Fedora / Ubuntu / Debian
+# install.sh — install / update / uninstall the CSM heatsink LCD driver
+#              on Fedora / Ubuntu / Debian
 #
 # What it does:
 #   1. Detects your distro (Fedora, Ubuntu, Debian)
@@ -11,19 +12,27 @@
 #   6. Installs + enables + starts a systemd service
 #
 # Usage:
-#   sudo ./install.sh                      # full install (default: CSM protocol)
-#   sudo ./install.sh --protocol vevor     # use the Vevor protocol instead
-#   sudo ./install.sh --no-service         # install deps + driver only, no systemd
-#   sudo ./install.sh --uninstall          # remove everything
+#   sudo ./install.sh [MODE] [OPTIONS]
+#
+# Modes:
+#   install      Full install (default)
+#   update       Re-install from current source (refreshes driver, udev rule, service)
+#   uninstall    Remove driver, udev rule, and service
+#
+# Options:
+#   --protocol P   Protocol: csm (default) or vevor
+#   --no-service   Skip the systemd service
+#   -h, --help     Show help
 #
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
 # config
 # ---------------------------------------------------------------------------
+MODE="install"
 PROTOCOL="csm"
+PROTOCOL_SET=0
 INSTALL_SERVICE=1
-UNINSTALL=0
 VID_PID="5131:2007"
 DRIVER_NAME="csm-lcd"
 INSTALL_DIR="/usr/local/bin"
@@ -43,7 +52,28 @@ SUDO=""
 [[ $EUID -ne 0 ]] && SUDO="sudo"
 
 usage() {
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  cat <<'EOF'
+CSM heatsink LCD driver installer (Fedora / Ubuntu / Debian)
+
+Usage:
+  sudo ./install.sh [MODE] [OPTIONS]
+
+Modes:
+  install      Full install (default): deps + driver + udev rule + systemd service
+  update       Re-install from current source (refreshes driver, udev rule, service)
+  uninstall    Remove driver, udev rule, and service
+
+Options:
+  --protocol P   Protocol to use: csm (default) or vevor
+  --no-service   Skip the systemd service (deps + driver + udev only)
+  -h, --help     Show this help
+
+Examples:
+  sudo ./install.sh                     # install with defaults (csm)
+  sudo ./install.sh update              # update an existing install
+  sudo ./install.sh uninstall           # remove everything
+  sudo ./install.sh --protocol vevor    # install using the Vevor protocol
+EOF
   exit 0
 }
 
@@ -52,13 +82,44 @@ usage() {
 # ---------------------------------------------------------------------------
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --protocol)   PROTOCOL="${2:?}"; shift 2 ;;
-    --no-service) INSTALL_SERVICE=0; shift ;;
-    --uninstall)  UNINSTALL=1; shift ;;
-    -h|--help)    usage ;;
-    *) die "unknown argument: $1 (see --help)" ;;
+    install)       MODE="install"; shift ;;
+    update)        MODE="update"; shift ;;
+    uninstall)     MODE="uninstall"; shift ;;
+    --uninstall)   MODE="uninstall"; shift ;;   # backward-compatible alias
+    --protocol)    PROTOCOL="${2:?}"; PROTOCOL_SET=1; shift 2 ;;
+    --no-service)  INSTALL_SERVICE=0; shift ;;
+    -h|--help)     usage ;;
+    -*)            die "unknown option: $1 (see --help)" ;;
+    *)             die "unknown mode: $1 (expected install | update | uninstall; see --help)" ;;
   esac
 done
+
+# ---------------------------------------------------------------------------
+# uninstall (no distro detection needed)
+# ---------------------------------------------------------------------------
+if [[ $MODE == "uninstall" ]]; then
+  log "uninstalling..."
+  $SUDO systemctl disable --now csm-lcd 2>/dev/null || true
+  $SUDO rm -f "$SERVICE_FILE" "$INSTALL_DIR/$DRIVER_NAME" "$UDEV_RULE"
+  $SUDO systemctl daemon-reload 2>/dev/null || true
+  $SUDO udevadm control --reload 2>/dev/null || true
+  log "done. (Python packages are left in place.)"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# update: preserve the installed protocol unless the user overrode it
+# ---------------------------------------------------------------------------
+if [[ $MODE == "update" && $PROTOCOL_SET -eq 0 && -f "$SERVICE_FILE" ]]; then
+  existing="$(grep -oE -- '--protocol [a-z]+' "$SERVICE_FILE" 2>/dev/null | awk '{print $2}' | head -1)"
+  if [[ -n "$existing" ]]; then
+    log "preserving installed protocol: $existing"
+    PROTOCOL="$existing"
+  fi
+fi
+
+ACTION="install"
+[[ $MODE == "update" ]] && ACTION="update"
 
 # ---------------------------------------------------------------------------
 # distro detection
@@ -72,20 +133,7 @@ case "$DISTRO" in
   debian)   PKG="apt" ;;
   *)        PKG="" ; warn "unrecognised distro '$DISTRO' — will rely on pip" ;;
 esac
-log "detected distro: $DISTRO (package manager: ${PKG:-none})"
-
-# ---------------------------------------------------------------------------
-# uninstall
-# ---------------------------------------------------------------------------
-if [[ $UNINSTALL -eq 1 ]]; then
-  log "uninstalling..."
-  $SUDO systemctl disable --now csm-lcd 2>/dev/null || true
-  $SUDO rm -f "$SERVICE_FILE" "$INSTALL_DIR/$DRIVER_NAME" "$UDEV_RULE"
-  $SUDO systemctl daemon-reload 2>/dev/null || true
-  $SUDO udevadm control --reload 2>/dev/null || true
-  log "done. (Python packages are left in place.)"
-  exit 0
-fi
+log "mode: $ACTION | distro: $DISTRO (package manager: ${PKG:-none})"
 
 # ---------------------------------------------------------------------------
 # sanity checks
@@ -159,7 +207,7 @@ fi
 # ---------------------------------------------------------------------------
 # 3. install the driver
 # ---------------------------------------------------------------------------
-log "installing driver to $INSTALL_DIR/$DRIVER_NAME"
+log "$ACTION-ing driver to $INSTALL_DIR/$DRIVER_NAME"
 $SUDO install -m 0755 "$DRIVER_SRC" "$INSTALL_DIR/$DRIVER_NAME"
 
 # ---------------------------------------------------------------------------
@@ -214,7 +262,7 @@ fi
 # summary
 # ---------------------------------------------------------------------------
 echo
-log "---- done ----"
+log "---- $ACTION done ----"
 log "driver:    $INSTALL_DIR/$DRIVER_NAME"
 [[ -n "$HIDRAW_NODE" ]] && log "device:    $HIDRAW_NODE"
 [[ $INSTALL_SERVICE -eq 1 ]] && log "service:   csm-lcd (systemctl status csm-lcd)"
