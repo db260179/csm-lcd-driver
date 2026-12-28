@@ -1,0 +1,14 @@
+[Unit]
+Description=CSM heatsink LCD temperature driver
+After=multi-user.target
+
+[Service]
+Type=simple
+# Template — `sudo ./install.sh` auto-generates this with the detected hidraw node.
+# If you copy it by hand, adjust the node below (see README "Manual install").
+ExecStart=/usr/local/bin/csm-lcd --protocol csm --hidraw /dev/hidraw7
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

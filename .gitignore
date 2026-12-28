@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# OS / editor noise
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Large binaries that are NOT part of the driver (kept out of the repo)
+*.exe
+app/
+fonts/
+extracted/
+
+# Reverse-engineering scratch scripts
+disasm*.py
+analyze_pe.py
+investigate.py
+find_hid.py
+find_thunks.py
+hid_sites.json
+hid_thunks.json
+
+# Local logs
+*.log
