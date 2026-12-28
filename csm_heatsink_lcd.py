@@ -407,10 +407,16 @@ def build_frame_csm(s, scale=1, temp=None):
 
 
 def build_shutdown_csm():
+    # Sent on exit. The CSM LCD is temperature-only and always renders byte[2]
+    # as a number — there is NO blank/off command (confirmed by test: header
+    # 0x00/0xFF and temp 0x0F/0xFF/0x00 all just show the number). So we pick a
+    # value that reads as "off", not a fake temperature: a CPU never reads 0C,
+    # so 0 is the clearest "no data" indicator. (The Vevor 0x0F "blank" opcode
+    # is ignored by this display — it just shows 15.)
     buf = bytearray(65)
     buf[0] = REPORT_ID
     buf[1] = 0x00
-    buf[2] = 0x0F
+    buf[2] = 0x00
     return bytes(buf)
 
 
