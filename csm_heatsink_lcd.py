@@ -407,12 +407,12 @@ def build_frame_csm(s, scale=1, temp=None):
 
 
 def build_shutdown_csm():
-    # Sent on exit. The CSM LCD is temperature-only and always renders byte[2]
-    # as a number — there is NO blank/off command (confirmed by test: header
-    # 0x00/0xFF and temp 0x0F/0xFF/0x00 all just show the number). So we pick a
-    # value that reads as "off", not a fake temperature: a CPU never reads 0C,
-    # so 0 is the clearest "no data" indicator. (The Vevor 0x0F "blank" opcode
-    # is ignored by this display — it just shows 15.)
+    # Optional exit frame (used only with --no-blank). The CSM LCD has a
+    # watchdog that blanks the screen when frames stop arriving, so the default
+    # exit path simply stops sending and lets it blank. If you'd rather show a
+    # value on exit, this frame renders byte[2]=0 (a CPU never reads 0C, so it
+    # reads as "off"). Note: there is NO true blank/off command — the Vevor
+    # 0x0F "blank" opcode is ignored by this display (it just shows 15).
     buf = bytearray(65)
     buf[0] = REPORT_ID
     buf[1] = 0x00
@@ -507,11 +507,11 @@ def probe(dev, protocol):
         pass
     finally:
         try:
-            dev.write(build_shutdown_csm() if protocol == PROTOCOL_CSM else build_shutdown_vevor())
+            # just stop sending — the LCD's watchdog blanks the screen
             dev.close()
         except Exception:
             pass
-        print("\nProbe stopped.")
+        print("\nProbe stopped (screen will blank via the LCD watchdog).")
 
 
 # ---------------------------------------------------------------------------
@@ -529,6 +529,9 @@ def main():
     ap.add_argument("--fahrenheit", action="store_true", help="report in Fahrenheit")
     ap.add_argument("--probe", action="store_true", help="send test frames and exit loop")
     ap.add_argument("--print", action="store_true", help="print values to console")
+    ap.add_argument("--no-blank", action="store_true",
+                    help="on exit, send a shutdown frame (shows 0) instead of "
+                         "letting the LCD's watchdog blank the screen")
     args = ap.parse_args()
 
     global USE_FAHRENHEIT
@@ -590,11 +593,18 @@ def main():
             time.sleep(args.refresh)
     finally:
         try:
-            dev.write(build_shutdown_csm() if args.protocol == PROTOCOL_CSM else build_shutdown_vevor())
+            if args.no_blank:
+                # explicitly show a value on exit instead of blanking
+                dev.write(build_shutdown_csm() if args.protocol == PROTOCOL_CSM
+                          else build_shutdown_vevor())
+            # default: just stop sending — the LCD has a watchdog that blanks
+            # the screen when frames stop arriving (no explicit off command)
             dev.close()
         except Exception:
             pass
-        print("\nStopped, screen released.")
+        print("\nStopped." +
+              (" Screen will blank via the LCD watchdog." if not args.no_blank
+               else " Showing 0."))
 
 
 if __name__ == "__main__":
