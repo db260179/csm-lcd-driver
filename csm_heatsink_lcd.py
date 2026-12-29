@@ -582,13 +582,18 @@ def main():
                     dev.close()
                 except Exception:
                     pass
-                time.sleep(1.0)
-                dev = open_device(args.hidraw)
-                if not dev:
+                # The device disappears for the whole suspend period, so keep
+                # retrying until it comes back (or we're asked to stop) rather
+                # than giving up and exiting.
+                dev = None
+                while running["on"]:
                     time.sleep(2.0)
                     dev = open_device(args.hidraw)
-                    if not dev:
+                    if dev:
+                        print("[+] Reconnected.", file=sys.stderr)
                         break
+                if not running["on"] or not dev:
+                    break
                 continue
             time.sleep(args.refresh)
     finally:

@@ -1,3 +1,11 @@
 # USB HID access for the CSM / Vevor cooler LCD (no root needed)
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5131", ATTRS{idProduct}=="2007", MODE="0666", TAG+="uaccess"
 KERNEL=="hidraw*", ATTRS{idVendor}=="5131", ATTRS{idProduct}=="2007", MODE="0666"
+
+# Resume hook: the LCD's USB device is powered off during suspend and
+# re-enumerated on resume, which leaves the running driver holding a stale
+# handle (it keeps "writing" but the display stays blank). When the device
+# (re)appears, restart the driver so it re-opens the device with a fresh
+# handle and wakes the display. try-restart only acts if the service is
+# already running, so it's a no-op during early boot.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5131", ATTRS{idProduct}=="2007", ACTION=="add|change", RUN+="/usr/bin/systemctl try-restart csm-lcd.service"

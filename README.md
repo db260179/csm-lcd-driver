@@ -169,6 +169,21 @@ journalctl -u csm-lcd -f          # watch its log
 systemctl disable --now csm-lcd   # stop and disable
 ```
 
+### Suspend / resume
+
+The LCD's USB device is powered off while the machine is suspended. The
+`csm-lcd` service survives suspend (it's just frozen), but when the machine
+wakes the driver can be left holding a stale device handle and the screen stays
+blank. Two things recover this automatically:
+
+- A **udev rule** (installed by `install.sh`) restarts `csm-lcd` the moment the
+  LCD re-enumerates on resume, so the display comes back on its own.
+- The driver now **retries forever** if a write fails, instead of giving up and
+  exiting, so it also recovers from brief device dropouts.
+
+If the screen is still blank after a resume, `sudo systemctl restart csm-lcd`
+brings it back immediately.
+
 ---
 
 ## Troubleshooting
@@ -184,6 +199,9 @@ systemctl disable --now csm-lcd   # stop and disable
   with `sudo`.
 - **Re-plugging changes the node number** — re-run `sudo ./install.sh` to
   regenerate the service with the new node, or rely on hidapi auto-detect.
+- **Blank after suspend/resume** — the udev rule should restart the service
+  automatically; if not, `sudo systemctl restart csm-lcd`. Make sure you're on a
+  version with the resume hook (`sudo ./install.sh update` to get it).
 
 ---
 
